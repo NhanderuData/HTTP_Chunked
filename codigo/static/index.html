@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chunked Streaming Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+      color: #1e293b;
+      min-height: 100vh;
+      padding: 40px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 800px;
+    }
+
+    header {
+      margin-bottom: 32px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+      background: linear-gradient(to right, #4f46e5, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 0.95rem;
+      color: #64748b;
+      font-weight: 400;
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 28px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .card:hover {
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+    }
+
+    .card h2 {
+      font-size: 1.1rem;
+      color: #475569;
+      margin-bottom: 20px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    button {
+      padding: 10px 22px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-start {
+      background: #4f46e5;
+      color: #fff;
+      box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.2);
+    }
+
+    .btn-start:hover:not(:disabled) {
+      background: #4338ca;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 12px -1px rgba(79, 70, 229, 0.3);
+    }
+
+    .btn-start:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-stop {
+      background: #ef4444;
+      color: #fff;
+      box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2);
+    }
+
+    .btn-stop:hover:not(:disabled) {
+      background: #dc2626;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 12px -1px rgba(239, 68, 68, 0.3);
+    }
+
+    .btn-stop:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-clear {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #e2e8f0;
+    }
+
+    .btn-clear:hover:not(:disabled) {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+
+    .status-bar {
+      display: flex;
+      gap: 24px;
+      font-size: 0.85rem;
+      color: #64748b;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      background: #f8fafc;
+      border-radius: 10px;
+      border: 1px solid #f1f5f9;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #94a3b8;
+      display: inline-block;
+    }
+
+    .dot.connecting {
+      background: #eab308;
+      animation: pulse 1s infinite;
+    }
+
+    .dot.receiving {
+      background: #22c55e;
+      animation: pulse 0.6s infinite;
+    }
+
+    .dot.done {
+      background: #3b82f6;
+    }
+
+    .dot.error {
+      background: #ef4444;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: 0.3
+      }
+    }
+
+    .table-wrap {
+      max-height: 320px;
+      overflow-y: auto;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.02);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th {
+      background: #f8fafc;
+      color: #475569;
+      padding: 12px 16px;
+      text-align: left;
+      position: sticky;
+      top: 0;
+      font-weight: 600;
+      border-bottom: 2px solid #e2e8f0;
+    }
+
+    td {
+      padding: 10px 16px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #334155;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: #f8fafc;
+    }
+
+    .text-box {
+      min-height: 120px;
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 18px;
+      font-size: 0.95rem;
+      line-height: 1.7;
+      color: #334155;
+      border: 1px solid #e2e8f0;
+      word-break: break-word;
+      box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.02);
+    }
+
+    .prompt-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    input[type=text] {
+      flex: 1;
+      padding: 10px 16px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      color: #1e293b;
+      font-size: 0.9rem;
+      outline: none;
+      transition: all 0.2s ease;
+      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    }
+
+    input[type=text]:focus {
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+    }
+
+    .method-toggle {
+      display: flex;
+      gap: 6px;
+    }
+
+    .method-btn {
+      padding: 8px 16px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #64748b;
+      font-size: 0.85rem;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+
+    .method-btn.active {
+      background: #4f46e5;
+      border-color: #4f46e5;
+      color: #ffffff;
+      box-shadow: 0 2px 4px rgba(79, 70, 229, 0.1);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header>
+      <h1>Chunked Streaming Lab</h1>
+      <p class="subtitle">HTTP Chunked Transfer Encoding — Atividade Prática</p>
+    </header>
+
+    <div class="card">
+      <h2>Tarefa 1 &amp; 2 — Stream de Registros NDJSON</h2>
+      <div class="controls">
+        <button class="btn-start" id="btnStart" onclick="iniciarStream()">▶ Iniciar Stream</button>
+        <button class="btn-stop" id="btnStop" onclick="pararStream()" disabled>■ Parar</button>
+        <button class="btn-clear" onclick="limparRegistros()">✕ Limpar</button>
+      </div>
+      <div class="status-bar">
+        <span class="badge"><span class="dot" id="dot1"></span><span id="status1">Aguardando</span></span>
+        <span class="badge">Registros: <strong id="contador">0</strong></span>
+        <span class="badge" id="tempoWrap" style="display:none">Tempo: <strong id="tempo">—</strong></span>
+      </div>
+      <br>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Nome</th>
+              <th>Valor</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Tarefa 3 — Streaming de Texto (Padrão LLM)</h2>
+      <div class="prompt-row">
+        <input type="text" id="promptInput" placeholder="Digite um prompt (ou deixe vazio para usar o padrão)" />
+        <div class="method-toggle">
+          <button class="method-btn active" id="btnGet" onclick="setMethod('GET')">GET</button>
+          <button class="method-btn" id="btnPost" onclick="setMethod('POST')">POST</button>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn-start" id="btnStartText" onclick="iniciarTexto()">▶ Iniciar</button>
+        <button class="btn-stop" id="btnStopText" onclick="pararTexto()" disabled>■ Parar</button>
+        <button class="btn-clear" onclick="limparTexto()">✕ Limpar</button>
+      </div>
+      <div class="status-bar" style="margin-bottom:12px">
+        <span class="badge"><span class="dot" id="dot2"></span><span id="status2">Aguardando</span></span>
+      </div>
+      <div class="text-box" id="textBox"></div>
+    </div>
+  </div>
+
+  <script>
+    let readerRegistros = null;
+    let readerTexto = null;
+    let metodo = 'GET';
+
+    function setMethod(m) {
+      metodo = m;
+      document.getElementById('btnGet').classList.toggle('active', m === 'GET');
+      document.getElementById('btnPost').classList.toggle('active', m === 'POST');
+    }
+
+    function setStatus(id, dotId, state, text) {
+      const dot = document.getElementById(dotId);
+      dot.className = 'dot ' + state;
+      document.getElementById(id).textContent = text;
+    }
+
+    async function iniciarStream() {
+      limparRegistros();
+      document.getElementById('btnStart').disabled = true;
+      document.getElementById('btnStop').disabled = false;
+      document.getElementById('tempoWrap').style.display = 'none';
+      setStatus('status1', 'dot1', 'connecting', 'Conectando...');
+
+      const inicio = Date.now();
+      let contador = 0;
+      let buffer = '';
+      const tbody = document.getElementById('tbody');
+
+      try {
+        const response = await fetch('/api/stream/registros');
+        readerRegistros = response.body.getReader();
+        const decoder = new TextDecoder();
+        setStatus('status1', 'dot1', 'receiving', 'Recebendo...');
+
+        while (true) {
+          const { done, value } = await readerRegistros.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const linhas = buffer.split('\n');
+          buffer = linhas.pop();
+          for (const linha of linhas) {
+            const t = linha.trim();
+            if (!t) continue;
+            try {
+              const reg = JSON.parse(t);
+              contador++;
+              document.getElementById('contador').textContent = contador;
+              const tr = document.createElement('tr');
+              tr.innerHTML = `<td>${reg.id}</td><td>${reg.nome}</td><td>${reg.valor.toFixed(2)}</td>`;
+              tbody.appendChild(tr);
+              tbody.parentElement.scrollTop = tbody.parentElement.scrollHeight;
+            } catch (_) { }
+          }
+        }
+        const elapsed = ((Date.now() - inicio) / 1000).toFixed(2);
+        document.getElementById('tempo').textContent = elapsed + 's';
+        document.getElementById('tempoWrap').style.display = '';
+        setStatus('status1', 'dot1', 'done', 'Concluído');
+      } catch (e) {
+        setStatus('status1', 'dot1', 'error', 'Erro: ' + e.message);
+      } finally {
+        document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnStop').disabled = true;
+        readerRegistros = null;
+      }
+    }
+
+    function pararStream() {
+      if (readerRegistros) { readerRegistros.cancel(); readerRegistros = null; }
+      document.getElementById('btnStart').disabled = false;
+      document.getElementById('btnStop').disabled = true;
+      setStatus('status1', 'dot1', '', 'Interrompido');
+    }
+
+    function limparRegistros() {
+      document.getElementById('tbody').innerHTML = '';
+      document.getElementById('contador').textContent = '0';
+      document.getElementById('tempoWrap').style.display = 'none';
+      setStatus('status1', 'dot1', '', 'Aguardando');
+    }
+
+    async function iniciarTexto() {
+      limparTexto();
+      document.getElementById('btnStartText').disabled = true;
+      document.getElementById('btnStopText').disabled = false;
+      setStatus('status2', 'dot2', 'connecting', 'Conectando...');
+
+      const prompt = document.getElementById('promptInput').value.trim();
+      const textBox = document.getElementById('textBox');
+
+      try {
+        let response;
+        if (metodo === 'POST') {
+          response = await fetch('/api/stream/texto', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: prompt || undefined })
+          });
+        } else {
+          const url = prompt ? `/api/stream/texto?prompt=${encodeURIComponent(prompt)}` : '/api/stream/texto';
+          response = await fetch(url);
+        }
+
+        readerTexto = response.body.getReader();
+        const decoder = new TextDecoder();
+        setStatus('status2', 'dot2', 'receiving', 'Recebendo...');
+
+        while (true) {
+          const { done, value } = await readerTexto.read();
+          if (done) break;
+          textBox.textContent += decoder.decode(value, { stream: true });
+        }
+        setStatus('status2', 'dot2', 'done', 'Concluído');
+      } catch (e) {
+        setStatus('status2', 'dot2', 'error', 'Erro: ' + e.message);
+      } finally {
+        document.getElementById('btnStartText').disabled = false;
+        document.getElementById('btnStopText').disabled = true;
+        readerTexto = null;
+      }
+    }
+
+    function pararTexto() {
+      if (readerTexto) { readerTexto.cancel(); readerTexto = null; }
+      document.getElementById('btnStartText').disabled = false;
+      document.getElementById('btnStopText').disabled = true;
+      setStatus('status2', 'dot2', '', 'Interrompido');
+    }
+
+    function limparTexto() {
+      document.getElementById('textBox').textContent = '';
+      setStatus('status2', 'dot2', '', 'Aguardando');
+    }
+  </script>
+</body>
+
+</html>
